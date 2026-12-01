@@ -12,10 +12,10 @@ Use these conventions when a change affects more than one Serbia Open Data app.
 | Saobracajke | [saobracajke](https://github.com/rus89/saobracajke) | [Saobracajke](https://rus89.github.io/serbia-open-data-website/#saobracajke) |
 | GeoAgro Srbija | [rpg-claude](https://github.com/rus89/rpg-claude) | [GeoAgro Srbija](https://rus89.github.io/serbia-open-data-website/#geoagro) |
 
-1. Put **Pregled** first in mobile navigation. Use **Mapa** and **O aplikaciji** for the corresponding destinations. Keep domain-specific tools where they fit the task, such as choosing a pollen station or comparing municipalities.
-2. Write user-facing text in Serbian Latin. Format measurements and statistics for Serbian readers, for example `30.375` and `95,5 %`. Label what a date represents, such as the day of measurement or the last month covered by the dataset.
+1. Use a Material 3 bottom navigation bar on phones, with **Pregled** first. Use **Mapa** and **O aplikaciji** for the corresponding destinations. Keep domain-specific tools where they fit the task, such as choosing a pollen station or comparing municipalities.
+2. Write user-facing text in Serbian Latin. Format measurements and statistics for Serbian readers, for example `30.375` and `95,5%`. Label what a date represents, such as the day of measurement or the last month covered by the dataset.
 3. On **O aplikaciji**, show the product name and **Serbia Open Data** together. Include the data source, **Sve aplikacije** (this website), **Pošalji povratnu informaciju** (serbiaopendataapps@gmail.com), and **Politika privatnosti** (the website’s [privacy page](https://rus89.github.io/serbia-open-data-website/privacy.html)). Keep support information accessible when data is unavailable.
-4. Run each app’s analysis and tests before merging changes. When publishing a changed name, screenshot, dataset or service provider, check the matching app card and privacy disclosure against the build distributed to users. Keep information for older supported builds when their behavior differs.
+4. Run each app’s analysis and tests before merging changes. Before a Play release, verify the package ID, version, build number, target track, and release notes. When a name, screenshot, dataset or service provider changes, check the matching app card and privacy disclosure against the build distributed to users. Keep information for older supported builds when their behavior differs.
 
 ## Preview
 
