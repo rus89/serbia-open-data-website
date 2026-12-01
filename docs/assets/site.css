@@ -72,11 +72,18 @@ body > .site-header > .header-inner {
   display: inline-flex;
   min-height: 2.75rem;
   align-items: center;
+  gap: 0.5rem;
   color: var(--text);
   font-size: 1.15rem;
   font-weight: 780;
   letter-spacing: -0.025em;
   text-decoration: none;
+}
+
+.wordmark img,
+.hero-logo {
+  display: block;
+  opacity: 1;
 }
 
 .site-header nav,
@@ -128,6 +135,12 @@ main section {
   align-items: center;
   gap: clamp(1.5rem, 4vw, 3.5rem);
   padding-block: clamp(2.75rem, 5.5vw, 5rem);
+}
+
+.hero-logo {
+  width: clamp(3.5rem, 6vw, 5rem);
+  margin-bottom: 1rem;
+  border-radius: 22%;
 }
 
 .hero h1 {
