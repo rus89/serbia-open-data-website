@@ -30,10 +30,10 @@
           <p>Pratite polen, istražite saobraćajne nezgode i uporedite poljoprivredna gazdinstva u Srbiji uz besplatne Android aplikacije.</p>
           <a class="button" href="#aplikacije">Pogledajte aplikacije</a>
         </div>
-        <div class="hero-preview" aria-hidden="true">
-          <img src="assets/udahni-preview.webp" alt="" width="350" height="700">
-          <img src="assets/saobracajke-preview.webp" alt="" width="350" height="700">
-          <img src="assets/geoagro-preview.webp" alt="" width="350" height="700">
+        <div class="hero-preview">
+          <a href="#udahni" aria-label="Detalji o aplikaciji Udahni"><img src="assets/udahni-preview.webp" alt="" width="350" height="700"></a>
+          <a href="#saobracajke" aria-label="Detalji o aplikaciji Saobracajke"><img src="assets/saobracajke-preview.webp" alt="" width="350" height="700"></a>
+          <a href="#geoagro" aria-label="Detalji o aplikaciji GeoAgro Srbija"><img src="assets/geoagro-preview.webp" alt="" width="350" height="700"></a>
         </div>
       </div>
     </section>
@@ -44,23 +44,26 @@
         <a href="https://play.google.com/store/apps/dev?id=5313823620138125593">Profil na Google Play-u</a>
       </div>
       <div class="app-list">
-        <article class="app-card">
+        <article class="app-card" id="udahni" aria-labelledby="udahni-naslov" tabindex="-1">
           <img src="assets/udahni.png" width="64" height="64" alt="">
-          <h3>Udahni</h3>
+          <h3 id="udahni-naslov">Udahni</h3>
           <p>Proverite koncentraciju polena po stanici i datumu i pratite alergene koje označite.</p>
           <a href="https://play.google.com/store/apps/details?id=com.serbiaOpenData.udahni" aria-label="Otvori na Google Play-u, Udahni">Otvori na Google Play-u</a>
+          <a class="dataset-link" href="https://data.gov.rs/sr/datasets/polen-api/">Izvor podataka o polenu</a>
         </article>
-        <article class="app-card">
+        <article class="app-card" id="saobracajke" aria-labelledby="saobracajke-naslov" tabindex="-1">
           <img src="assets/saobracajke.png" width="64" height="64" alt="">
-          <h3>Saobracajke</h3>
+          <h3 id="saobracajke-naslov">Saobracajke</h3>
           <p>Pregledajte mapu saobraćajnih nezgoda i uporedite statistiku po godinama i policijskim upravama.</p>
           <a href="https://play.google.com/store/apps/details?id=com.serbiaOpenData.saobracajke" aria-label="Otvori na Google Play-u, Saobracajke">Otvori na Google Play-u</a>
+          <a class="dataset-link" href="https://data.gov.rs/sr/datasets/podatsi-o-saobratshajnim-nezgodama-po-politsijskim-upravama-i-opshtinama/">Izvor podataka o nezgodama</a>
         </article>
-        <article class="app-card">
+        <article class="app-card" id="geoagro" aria-labelledby="geoagro-naslov" tabindex="-1">
           <img src="assets/geoagro.png" width="64" height="64" alt="">
-          <h3>GeoAgro Srbija</h3>
+          <h3 id="geoagro-naslov">GeoAgro Srbija</h3>
           <p>Uporedite podatke o registrovanim poljoprivrednim gazdinstvima po opštinama i godinama.</p>
           <a href="https://play.google.com/store/apps/details?id=com.serbiaOpenData.rpg_claude" aria-label="Otvori na Google Play-u, GeoAgro Srbija">Otvori na Google Play-u</a>
+          <a class="dataset-link" href="https://data.gov.rs/sr/datasets/rpg-broj-svikh-registrovanikh-poljoprivrednikh-gazdinstava-aktivna-gazdinstva/">Izvor podataka o gazdinstvima</a>
         </article>
       </div>
     </section>
