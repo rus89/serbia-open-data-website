@@ -17,6 +17,24 @@ Use these conventions when a change affects more than one Serbia Open Data app.
 3. On **O aplikaciji**, show the product name and **Serbia Open Data** together. Include the data source, **Sve aplikacije** (this website), **Pošalji povratnu informaciju** (serbiaopendataapps@gmail.com), and **Politika privatnosti** (the website’s [privacy page](https://rus89.github.io/serbia-open-data-website/privacy.html)). Keep support information accessible when data is unavailable.
 4. Run each app’s analysis and tests before merging changes. Before a Play release, verify the package ID, version, build number, target track, and release notes. When a name, screenshot, dataset or service provider changes, check the matching app card and privacy disclosure against the build distributed to users. Keep information for older supported builds when their behavior differs.
 
+### Onboarding acceptance
+
+Use **Udahni** (the `alergeni` repository) as the reference. Keep each app’s palette, icons and Serbian instructions for its own features. GeoAgro has five cards to cover its four data screens. Udahni and Saobracajke have four cards each.
+
+1. On a standard portrait phone, center an 80 dp primary-colored icon above a bold Material 3 `headlineMedium` title and a centered `bodyLarge` description. The two vertical gaps are 32 dp and 16 dp. Use 32 dp horizontal card padding and the full safe area, with no app bar.
+2. Place **Preskoči**, one progress indicator per card, and **Dalje** in the bottom row with 24 dp side and 16 dp vertical padding. The active dot is 16 × 8 dp and the others are 8 × 8 dp. The right button becomes **Počni** on the final card. Swiping in either direction updates the dots. At enlarged text sizes, the copy and actions must stay reachable.
+3. Check both exits through the app’s normal entry points. Skip and finish should open **Pregled** and persist across relaunch. **O aplikaciji → Ponovi uvod** opens card one and restores dismissed guidance. Completing replay returns to **Pregled**. Each app’s Flutter tests cover these flows.
+
+#### Compare the rendered Android screens
+
+Open the first onboarding card in each rebuilt app on a separate Android emulator. Use matching portrait phone profiles at default text size. From this repository, substitute the serials shown by `adb devices`. Each run creates its own directory under `--out`.
+
+```sh
+python3 scripts/check_onboarding.py --udahni emulator-5554 --saobracajke emulator-5556 --rpg-claude emulator-5558 --out /tmp/onboarding-review
+```
+
+The checker reads the real Android controls, taps **Dalje**, swipes through the cards and measures the rendered footer in pixels at the device’s density. A successful run prints **PASS** for each app, leaves all three on card one, and writes a comparison to `index.html` in the output directory. Open the gallery to inspect the icons, typography, text wrapping and app-specific copy across all pages. To check one app, pass just its serial flag. A failure identifies the mismatched card or gesture and returns a nonzero exit code.
+
 ## Preview
 
 Run this command from the repository root.
