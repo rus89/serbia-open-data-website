@@ -17,6 +17,30 @@ Use these conventions when a change affects more than one Serbia Open Data app.
 3. On **O aplikaciji**, show the product name and **Serbia Open Data** together. Include the data source, **Sve aplikacije** (this website), **Pošalji povratnu informaciju** (serbiaopendataapps@gmail.com), and **Politika privatnosti** (the website’s [privacy page](https://rus89.github.io/serbia-open-data-website/privacy.html)). Keep support information accessible when data is unavailable.
 4. Run each app’s analysis and tests before merging changes. Before a Play release, verify the package ID, version, build number, target track, and release notes. When a name, screenshot, dataset or service provider changes, check the matching app card and privacy disclosure against the build distributed to users. Keep information for older supported builds when their behavior differs.
 
+### Verify a Google Play title or short description
+
+Each app tracks its expected Serbian listing in `aso/sr.json`. Use the same Python 3 checker from this repository for `udahni`, `saobracajke`, and `geoagro`. It locates the apps in Milan’s existing workspace or as sibling checkouts. For another layout, set `ASO_APPS_ROOT` to the directory containing the three apps. For a particular worktree pass `--app-dir /path/to/worktree`.
+
+1. For a title draft, edit the title in the app’s JSON, then review the diff against the app commit from before the change. The checker looks at committed, staged, and unstaged listing edits. It validates the package, locale, title (30 units), and short description (80 units) using a conservative UTF-16 count. Extra listing fields or changed locales fail. It also names other changed files for review.
+
+   ```sh
+   ./scripts/aso check udahni --locale sr --base origin/main --fields title
+   ```
+
+2. A draft is ready when the local check passes and the copy diff matches the brief. If the output says the copy is unchanged, inspect the baseline before claiming an edit. Before merging, record the baseline commit ID printed by the checker. Use that ID for later reviews after `origin/main` advances. With no explicit base the checker uses the common ancestor of the app's `HEAD` and local `origin/main`. For a short-description task use `--fields short_description`. For a change to both, pass both field names.
+
+3. For a publication task, publish the approved listing through the normal Play Console workflow. Run this read-only check against the expected copy from the reviewed app commit after publication:
+
+   ```sh
+   ./scripts/aso verify-live udahni --locale sr --country RS
+   ```
+
+   By default it compares both fields. Use `--fields title` for a title-only readback. The report includes the source URL, UTC check time, expected and observed text. Exit status 0 means every requested field matches the public Serbian storefront. A mismatch or an unavailable field or page exits nonzero. Keep the output with the task. Play Console can distinguish a pending review from an unexpected mismatch. The verifier observes the public text served for the requested locale, including any fallback Play renders.
+
+4. For an ASO outcome, record the publication date, the pre-change window and the comparable follow-up window. Compare Serbian listing visitors from Play Explore and first-time user acquisitions in Play Console. Record the counts and any campaigns or seasonal changes alongside the result.
+
+Run the offline regression checks with `python3 -m unittest discover -s scripts -p 'test_aso*.py'`.
+
 ### Shared app design
 
 Use Udahni as the reference for the Android interface. Keep its pollen green, GeoAgro’s olive and Saobracajke’s emerald on navy. Use each theme’s surface, foreground and accent roles. Pollen risk, accident severity and chart series have their own meanings and colors.

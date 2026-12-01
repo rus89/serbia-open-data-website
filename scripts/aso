@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Check a proposed Google Play listing or compare its copy to the public store."""
+
+import argparse
+from datetime import datetime, timezone
+from http.client import HTTPException
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from urllib.parse import urlencode
+
+from aso_storefront import fetch_listing
+
+
+APPS = {
+    "udahni": ("alergeni", "com.serbiaOpenData.udahni"),
+    "saobracajke": ("saobracajke", "com.serbiaOpenData.saobracajke"),
+    "geoagro": ("rpg-claude", "com.serbiaOpenData.rpg_claude"),
+}
+LIMITS = {"title": 30, "short_description": 80}
+
+
+def app_directory(app, override):
+    if override:
+        return override.resolve()
+    folder, _ = APPS[app]
+    here = Path.cwd()
+    for parent in (here, *here.parents):
+        if (parent / "aso").is_dir() and (parent / "android/app").is_dir():
+            return parent
+    if os.environ.get("ASO_APPS_ROOT"):
+        return Path(os.environ["ASO_APPS_ROOT"]).expanduser() / folder
+    tool_repo = Path(__file__).resolve().parents[1]
+    candidates = (here / folder, tool_repo.parent / folder,
+                  tool_repo.parent.parent / "Flutter/serbia_open_data" / folder)
+    for path in candidates:
+        if (path / "aso").is_dir():
+            return path
+    raise ValueError(f"Cannot locate {folder}. Set ASO_APPS_ROOT or pass --app-dir.")
+
+
+def unique_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate listing field {key!r}")
+        result[key] = value
+    return result
+
+
+def read_copy(raw, package, locale):
+    data = json.loads(raw, object_pairs_hook=unique_keys)
+    if not isinstance(data, dict) or set(data) != {"package", "locale", *LIMITS}:
+        raise ValueError("Listing must contain exactly package, locale, title, short_description")
+    if data["package"] != package or data["locale"] != locale:
+        raise ValueError(f"Expected {package} / {locale}, got {data['package']!r} / {data['locale']!r}")
+    for field, maximum in LIMITS.items():
+        value = data[field]
+        if (not isinstance(value, str) or not value.strip() or value != value.strip()
+                or not value.isprintable()):
+            raise ValueError(f"{field} must be nonblank, trimmed, printable single-line text")
+        length = len(value.encode("utf-16-le")) // 2
+        if length > maximum:
+            raise ValueError(f"{field} length {length} exceeds {maximum}")
+    return data
+
+
+def git(repo, *args):
+    result = subprocess.run(["git", "-C", str(repo), *args], text=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+    if result.returncode:
+        raise ValueError(result.stderr.strip() or "Git command failed")
+    return result.stdout
+
+
+def check(repo, relative, copy, base, fields):
+    if base is None:
+        # Include commits already made on a task branch. Also works when detached.
+        base = git(repo, "merge-base", "HEAD", "origin/main").strip()
+    commit = git(repo, "rev-parse", "--verify", "--end-of-options", base + "^{commit}").strip()
+    old = read_copy(git(repo, "show", f"{commit}:{relative}"), copy["package"], copy["locale"])
+    print(f"Baseline {base} ({commit}) against {repo / relative}")
+    changed = []
+    for field in LIMITS:
+        if old[field] != copy[field]:
+            changed.append(field)
+            print(f"{field}\n  - {old[field]}\n  + {copy[field]}")
+    if not changed:
+        print("Listing copy unchanged against this baseline.")
+    paths = (git(repo, "diff", "--name-only", "--no-renames", "-z", commit, "--")
+             + git(repo, "diff", "--cached", "--name-only", "--no-renames", "-z", commit, "--")
+             + git(repo, "ls-files", "--others", "--exclude-standard", "-z"))
+    other = sorted({p for p in paths.split("\0") if p and p != str(relative)})
+    if other:
+        print("Other changed files for reviewer: " + ", ".join(other))
+    if any(p.startswith("aso/") for p in other):
+        raise ValueError("Additional listing file changes outside the selected locale")
+    if (git(repo, "diff", "--cached", "--name-only", "HEAD", "--", str(relative))
+            and git(repo, "diff", "--name-only", "--", str(relative))):
+        raise ValueError("Staged and working listing copies differ. Review and reconcile them before sign-off.")
+    unexpected = set(changed).difference(fields)
+    if unexpected:
+        raise ValueError("Out-of-scope listing fields: " + ", ".join(sorted(unexpected)))
+    print("PASS local listing checks")
+    return 0
+
+
+def verify(copy, country, fields, fetch):
+    package, locale = copy["package"], copy["locale"]
+    query = urlencode({"id": package, "hl": locale, "gl": country})
+    print(f"Public storefront {locale}/{country} at {datetime.now(timezone.utc).isoformat(timespec='seconds')}")
+    print(f"https://play.google.com/store/apps/details?{query}")
+    try:
+        source, observed = fetch(package, locale, country)
+    except (OSError, ValueError, HTTPException) as exc:
+        for field in fields:
+            print(f"{field}\n  expected: {copy[field]!r}\n  observed: unavailable")
+        raise ValueError(f"Could not verify the public listing: {exc}") from exc
+    print(f"Read from {source}")
+    complete = True
+    for field in fields:
+        actual = observed.get(field)
+        observed_text = repr(actual) if actual is not None else "unavailable"
+        print(f"{field}\n  expected: {copy[field]!r}\n  observed: {observed_text}")
+        if actual is None or actual != copy[field]:
+            complete = False
+    if not complete:
+        print("FAIL public listing differs or a requested field could not be verified", file=sys.stderr)
+        return 1
+    print("PASS public listing matches for " + ", ".join(fields))
+    return 0
+
+
+def main(argv=None, fetch=fetch_listing):
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    draft = commands.add_parser("check", help="validate local copy and show changes against a Git ref")
+    live = commands.add_parser("verify-live", help="compare expected fields with Google Play (read only)")
+    for sub in (draft, live):
+        sub.add_argument("app", choices=APPS)
+        sub.add_argument("--locale", default="sr", choices=["sr"])
+        sub.add_argument("--app-dir", type=Path, help="path to the app checkout or worktree")
+        sub.add_argument("--fields", choices=LIMITS, nargs="+", default=list(LIMITS),
+                         help="allowed changed fields for check, required live fields for verify-live")
+    draft.add_argument("--base",
+                       help="app-repo Git ref before the change (default: merge-base of HEAD and origin/main)")
+    live.add_argument("--country", default="RS", choices=["RS"])
+    args = parser.parse_args(argv)
+    try:
+        repo = app_directory(args.app, args.app_dir)
+        relative = Path("aso") / f"{args.locale}.json"
+        expected = read_copy((repo / relative).read_text(encoding="utf-8"), APPS[args.app][1], args.locale)
+        if args.command == "check":
+            return check(repo, relative, expected, args.base, args.fields)
+        return verify(expected, args.country, args.fields, fetch)
+    except (OSError, ValueError) as exc:
+        print(f"FAIL {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
