@@ -17,6 +17,19 @@ Use these conventions when a change affects more than one Serbia Open Data app.
 3. On **O aplikaciji**, show the product name and **Serbia Open Data** together. Include the data source, **Sve aplikacije** (this website), **Pošalji povratnu informaciju** (serbiaopendataapps@gmail.com), and **Politika privatnosti** (the website’s [privacy page](https://rus89.github.io/serbia-open-data-website/privacy.html)). Keep support information accessible when data is unavailable.
 4. Run each app’s analysis and tests before merging changes. Before a Play release, verify the package ID, version, build number, target track, and release notes. When a name, screenshot, dataset or service provider changes, check the matching app card and privacy disclosure against the build distributed to users. Keep information for older supported builds when their behavior differs.
 
+### Shared app design
+
+Use Udahni as the reference for the Android interface. Keep its pollen green, GeoAgro’s olive and Saobracajke’s emerald on navy. Use each theme’s surface, foreground and accent roles. Pollen risk, accident severity and chart series have their own meanings and colors.
+
+| Element | Shared treatment |
+| --- | --- |
+| Screen titles and text | Use the Android Material typeface (Roboto). Start-align the 22 sp medium toolbar title on a surface background. Use 16 sp semibold for section titles, 14 or 16 sp for regular text and at least 12 sp for supporting labels. Allow system font scaling. |
+| Layout | Give standard phone content and cards 16 dp padding. Use 8, 12, 16 and 24 dp gaps according to grouping, and round standard card corners to 12 dp. Maps can extend to the screen edges. |
+| Navigation and actions | Use a tonal selection indicator and 12 sp labels (semibold for the selected destination, medium otherwise). Allow at least 48 dp for touch targets. |
+| About header | Fill the content width with a 12 dp rounded panel and 16 dp padding. Fade from the surface tinted with 12% primary at the top left to plain surface at the bottom right. Center the existing icon, app name, publisher, description and version. |
+
+Compare **Pregled** and **O aplikaciji** on matching Android phone profiles. Check title alignment, readable text against the actual background, card edges, selected navigation and how labels wrap with larger text. See Android’s [grids and units](https://developer.android.com/design/ui/mobile/guides/layout-and-content/grids-and-units) and [accessibility guidance](https://developer.android.com/design/ui/mobile/guides/foundations/accessibility).
+
 ### Onboarding acceptance
 
 Use **Udahni** (the `alergeni` repository) as the reference. Keep each app’s palette, icons and Serbian instructions for its own features. GeoAgro has five cards to cover its four data screens. Udahni and Saobracajke have four cards each.
