@@ -52,8 +52,9 @@ class ListingCommands(unittest.TestCase):
             "sources": [{"label": "Portal", "url": "https://data.gov.rs/sr/datasets/"}],
         }), encoding="utf-8")
         full = self.repo / "aso/sr-full-description.txt"
-        full.write_text(value or ("Podaci za Srbiju.\n\n"
+        full.write_text(value or ("Podaci za Srbiju.\n"
                                 "Ova aplikacija ne predstavlja nijedan državni organ.\n"
+                                "\n"
                                 "Izvor: https://data.gov.rs/sr/datasets/\n"), encoding="utf-8")
         return full
 
@@ -97,6 +98,39 @@ class ListingCommands(unittest.TestCase):
         self.assertEqual(commands["read_full"]("😀" * 2000), "😀" * 2000)
         with self.assertRaisesRegex(ValueError, "4002 exceeds 4000"):
             commands["read_full"]("😀" * 2001)
+
+    def test_disclaimer_is_a_complete_sentence_in_first_paragraph(self):
+        disclaimer = "Ova aplikacija ne predstavlja nijedan državni organ."
+        source = "\n\nIzvor: https://data.gov.rs/sr/datasets/\n"
+        for paragraph in [disclaimer, "Podaci za Srbiju. " + disclaimer,
+                          disclaimer + " Nezavisni izdavač.",
+                          "Podaci za Srbiju. " + disclaimer + " Nezavisni izdavač.",
+                          "Podaci za Srbiju.\n" + disclaimer + "\nNezavisni izdavač."]:
+            with self.subTest(paragraph=paragraph):
+                self.write_full(paragraph + source)
+                code, log = self.run_aso("check", "--fields", "full_description")
+                self.assertEqual(code, 0, log)
+        for paragraph in ["Podaci za Srbiju.\n\n" + disclaimer,
+                          "Podaci za Srbiju.\n \n" + disclaimer,
+                          "Kažemo da " + disclaimer,
+                          disclaimer + "Dodatak.",
+                          disclaimer.replace("organ.", "organ, prema izdavaču.")]:
+            with self.subTest(paragraph=paragraph):
+                self.write_full(paragraph + source)
+                self.assertIn("complete sentence in the first paragraph",
+                              self.run_aso("check", "--fields", "full_description")[1])
+
+    def test_source_url_must_match_whole_url(self):
+        full = self.write_full()
+        valid = full.read_text()
+        url = "https://data.gov.rs/sr/datasets/"
+        for other in [url + "other", url + "?other=true", url + "#other", url + ".evil",
+                      url.replace("data.gov.rs", "data.gov.rs.evil.com")]:
+            with self.subTest(other=other):
+                full.write_text(valid.replace(url, other))
+                code, log = self.run_aso("check", "--fields", "full_description")
+                self.assertEqual(code, 1)
+                self.assertIn("missing source URLs", log)
 
     def test_full_live_comparison_requires_evidence_and_preserves_default(self):
         full = self.write_full()

@@ -52,7 +52,7 @@ Record the app's current commit **before** editing its full description, then ru
 ./scripts/aso check-sources geoagro --app-dir /path/to/app-worktree
 ```
 
-The first command is offline. It validates UTF-8 plain text, LF line breaks, the conservative 4,000 UTF-16-unit limit, the exact disclaimer on its own line, and every source URL from the manifest. One final newline is allowed. Its diff includes the full-description file, checks committed/staged/working edits, and permits a baseline from before the file existed. A changed full description fails a title-only or short-description-only scope check. Changes in another `aso/` file still fail. Review other changed files named in the output.
+The first command is offline. It validates UTF-8 plain text, LF line breaks, the conservative 4,000 UTF-16-unit limit, and the exact disclaimer as a complete sentence within the first paragraph. Other sentences may precede or follow it on the same or adjacent lines; a blank line starts a later paragraph, where the disclaimer does not satisfy this rule. Every manifest source URL must appear as a whole URL; a longer path, query or hostname containing the expected URL does not count. One final newline is allowed. Its diff includes the full-description file, checks committed/staged/working edits, and permits a baseline from before the file existed. A changed full description fails a title-only or short-description-only scope check. Changes in another `aso/` file still fail. Review other changed files named in the output.
 
 Use this manifest shape; labels should identify the actual institution or dataset and the URL should open its official information page:
 

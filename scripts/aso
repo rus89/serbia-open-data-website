@@ -91,8 +91,10 @@ def read_full(raw, sources=None):
     if length > 4000:
         raise ValueError(f"full_description length {length} exceeds 4000")
     if sources is not None:
-        if DISCLAIMER not in value.splitlines():
-            raise ValueError("full_description must include the exact disclaimer on its own line")
+        first_paragraph = re.split(r"\n[ \t]*\n", value, maxsplit=1)[0]
+        disclaimer_sentence = r"(?:^|[.!?]\s+)" + re.escape(DISCLAIMER) + r"(?=\s|$)"
+        if not re.search(disclaimer_sentence, first_paragraph):
+            raise ValueError("full_description must include the exact disclaimer as a complete sentence in the first paragraph")
         urls = set(re.findall(r"https://[^\s<>]+", value))
         missing = [s["url"] for s in sources["sources"] if s["url"] not in urls]
         if missing:
