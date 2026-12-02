@@ -137,3 +137,9 @@ choose a different comparison branch and `--days N` to change the age threshold.
 Fetch with pruning first when you need a current view of remote branches.
 The audit uses local Git history, leaves branches untouched, and exits
 successfully when it finds branches to review.
+
+Milan's Git configuration runs this audit before pushes from checkouts under
+`~/Documents/Projects`, including new clones. It uses Git's configuration-based
+hooks and runs alongside repository hooks. The configured hook needs Git with
+`git hook list` support and Python 3.9 or later. The three signed Android release
+wrappers also run their bundled copy before building.

@@ -24,6 +24,9 @@ def default_base():
                 "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master"):
         if git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", optional=True):
             return ref
+    local_branches = git("for-each-ref", "--format=%(refname)", "refs/heads").splitlines()
+    if len(local_branches) == 1:
+        return local_branches[0]
     raise RuntimeError("could not find the default branch. Pass --base REF")
 
 

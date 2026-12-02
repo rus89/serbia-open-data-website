@@ -59,6 +59,13 @@ class BranchAuditTests(unittest.TestCase):
         self.assertNotIn("refs/remotes/origin/HEAD", output)
         self.assertEqual(refs_before, self.git("show-ref"))
 
+    def test_sole_local_branch_is_the_base_without_a_remote(self):
+        self.git("symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+        self.git("update-ref", "-d", "refs/remotes/origin/trunk")
+        output = self.audit()
+        self.assertIn("against refs/heads/trunk", output)
+        self.assertIn("No merged or inactive working branches found.", output)
+
     def test_explicit_base_and_age_threshold(self):
         self.git("switch", "-qc", "older-work")
         self.commit("older work", "2001-01-01T00:00:00Z")
