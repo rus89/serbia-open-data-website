@@ -3,9 +3,10 @@
 import json
 import unittest
 from html import escape
+from pathlib import Path
 from unittest.mock import patch
 
-from aso_storefront import fetch_listing, parse_listing
+from aso_storefront import fetch_listing, parse_listing, normalize_full_text
 
 
 PACKAGE = "com.serbiaOpenData.udahni"
@@ -23,6 +24,20 @@ def listing(title="Udahni", description="Praćenje polena & alergena u Srbiji"):
     )
 
 
+def full_listing(markup="Prvi pasus.<br><br>Drugi &amp; treći.", app_change=None):
+    app = [None] * 78
+    app[0] = ["Udahni"]
+    app[72] = [[None, markup]]
+    app[73] = [[None, "Praćenje polena & alergena u Srbiji"]]
+    app[77] = [PACKAGE]
+    if app_change:
+        app_change(app)
+    payload = [None, [None, None, app]]
+    script = ('<script class="ds:5">AF_initDataCallback({key: \'ds:5\', hash: \'12\', data:' +
+              json.dumps(payload) + ', sideChannel: {}});</script>')
+    return listing() + '<div data-g-id="description">' + markup + '</div>' + script
+
+
 class ParseListingTests(unittest.TestCase):
     def parse(self, document, response_url=URL):
         return parse_listing(document, PACKAGE, "sr", "RS", response_url)
@@ -32,6 +47,45 @@ class ParseListingTests(unittest.TestCase):
             "title": "Udahni – polen u Srbiji",
             "short_description": "Praćenje polena & alergena u Srbiji",
         })
+
+    def test_corroborates_full_description_and_normalizes_rendering_whitespace(self):
+        self.assertEqual(self.parse(full_listing())["full_description"], "Prvi pasus.\n\nDrugi & treći.")
+        self.assertEqual(self.parse(full_listing("<b>Prvi</b><br/>  Drugi&nbsp; red."))["full_description"],
+                         "Prvi\nDrugi red.")
+        self.assertEqual(normalize_full_text(" Prvi  red.\r\n\n  Drugi red.\n"), "Prvi red.\n\nDrugi red.")
+
+    def test_reads_actual_serbian_play_excerpt(self):
+        document = Path(__file__).with_name("fixtures").joinpath("geoagro-sr-excerpt.html").read_text()
+        package = "com.serbiaOpenData.rpg_claude"
+        observed = parse_listing(document, package, "sr", "RS", URL.replace(PACKAGE, package))
+        self.assertEqual(observed["title"], "GeoAgro Srbija")
+        self.assertTrue(observed["full_description"].startswith("Aplikacija prikazuje podatke o registrovanim"))
+        self.assertTrue(observed["full_description"].endswith("otvorenih podataka Republike Srbije."))
+        self.assertIn("\n\nFunkcionalnosti:\n- Pregled", observed["full_description"])
+
+    def test_omits_full_description_for_unverified_or_changed_schema(self):
+        changes = [lambda a: a.__setitem__(77, ["com.other.app"]),
+                   lambda a: a.__setitem__(0, ["Other title"]),
+                   lambda a: a.__setitem__(73, [[None, "Other short"]]),
+                   lambda a: a.__setitem__(72, [[None, "Different full"]]),
+                   lambda a: a.__setitem__(72, [[None, "Prvi pasus."], [None, "Extra"]]),
+                   lambda a: a.__setitem__(72, None)]
+        for change in changes:
+            with self.subTest(change=change):
+                self.assertNotIn("full_description", self.parse(full_listing(app_change=change)))
+        documents = [full_listing().replace('class="ds:5"', 'class="ds:other"'),
+                     full_listing().replace('data-g-id="description"', 'data-g-id="other"'),
+                     full_listing().replace('data-g-id="description"', 'data-g-id="description" hidden'),
+                     full_listing().replace('data-g-id="description"', 'data-g-id="description" style="display:none"'),
+                     full_listing().replace("Prvi pasus.", "Different", 1),
+                     full_listing() + '<div data-g-id="description">Prvi pasus.</div>',
+                     full_listing() + full_listing()[full_listing().index('<script class="ds:5"'):],
+                     full_listing().replace(", sideChannel: {}});", ", sideChannel: {unsafe:true}});"),
+                     full_listing('<script>Prvi</script>'),
+                     full_listing('<span hidden>Prvi</span>')]
+        for document in documents:
+            with self.subTest(document=document[-100:]):
+                self.assertNotIn("full_description", self.parse(document))
 
     def test_rejects_wrong_identity_locale_and_country(self):
         for url in [URL.replace(PACKAGE, "com.other.app"), URL.replace("hl=sr", "hl=en"),

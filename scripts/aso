@@ -7,11 +7,13 @@ from http.client import HTTPException
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 from urllib.parse import urlencode
 
-from aso_storefront import fetch_listing
+from aso_storefront import fetch_listing, normalize_full_text
+from aso_sources import DISCLAIMER, probe_source, read_sources
 
 
 APPS = {
@@ -20,12 +22,16 @@ APPS = {
     "geoagro": ("rpg-claude", "com.serbiaOpenData.rpg_claude"),
 }
 LIMITS = {"title": 30, "short_description": 80}
+FIELDS = [*LIMITS, "full_description"]
+FULL_PATH = Path("aso/sr-full-description.txt")
+SOURCES_PATH = Path("assets/government_sources.json")
+SOURCE_APPS = {**APPS, "explorer": ("serbia_open_data_explorer", None)}
 
 
 def app_directory(app, override):
     if override:
         return override.resolve()
-    folder, _ = APPS[app]
+    folder, _ = SOURCE_APPS[app]
     here = Path.cwd()
     for parent in (here, *here.parents):
         if (parent / "aso").is_dir() and (parent / "android/app").is_dir():
@@ -36,7 +42,7 @@ def app_directory(app, override):
     candidates = (here / folder, tool_repo.parent / folder,
                   tool_repo.parent.parent / "Flutter/serbia_open_data" / folder)
     for path in candidates:
-        if (path / "aso").is_dir():
+        if (path / "aso").is_dir() or (path / SOURCES_PATH).is_file():
             return path
     raise ValueError(f"Cannot locate {folder}. Set ASO_APPS_ROOT or pass --app-dir.")
 
@@ -75,31 +81,58 @@ def git(repo, *args):
     return result.stdout
 
 
+def read_full(raw, sources=None):
+    # A final newline is convenient in editors; it is not part of the listing.
+    value = raw.removesuffix("\n")
+    if (not value.strip() or value != value.strip() or "<" in value or ">" in value or
+            any(not c.isprintable() and c != "\n" for c in value)):
+        raise ValueError("full_description must be trimmed UTF-8 plain text with LF line breaks")
+    length = len(value.encode("utf-16-le")) // 2
+    if length > 4000:
+        raise ValueError(f"full_description length {length} exceeds 4000")
+    if sources is not None:
+        if DISCLAIMER not in value.splitlines():
+            raise ValueError("full_description must include the exact disclaimer on its own line")
+        urls = set(re.findall(r"https://[^\s<>]+", value))
+        missing = [s["url"] for s in sources["sources"] if s["url"] not in urls]
+        if missing:
+            raise ValueError("full_description is missing source URLs: " + ", ".join(missing))
+    return value
+
+
 def check(repo, relative, copy, base, fields):
     if base is None:
         # Include commits already made on a task branch. Also works when detached.
         base = git(repo, "merge-base", "HEAD", "origin/main").strip()
     commit = git(repo, "rev-parse", "--verify", "--end-of-options", base + "^{commit}").strip()
     old = read_copy(git(repo, "show", f"{commit}:{relative}"), copy["package"], copy["locale"])
+    paths_at_base = git(repo, "ls-tree", "--name-only", commit, "--", str(FULL_PATH)).splitlines()
+    full_exists = "full_description" in copy
+    if paths_at_base:
+        old["full_description"] = read_full(git(repo, "show", f"{commit}:{FULL_PATH}"))
+    elif full_exists:
+        old["full_description"] = ""
     print(f"Baseline {base} ({commit}) against {repo / relative}")
     changed = []
-    for field in LIMITS:
-        if old[field] != copy[field]:
+    for field in FIELDS:
+        if old.get(field) != copy.get(field):
             changed.append(field)
-            print(f"{field}\n  - {old[field]}\n  + {copy[field]}")
+            print(f"{field}\n  - {old.get(field, '(absent)')}\n  + {copy.get(field, '(absent)')}")
     if not changed:
         print("Listing copy unchanged against this baseline.")
     paths = (git(repo, "diff", "--name-only", "--no-renames", "-z", commit, "--")
              + git(repo, "diff", "--cached", "--name-only", "--no-renames", "-z", commit, "--")
              + git(repo, "ls-files", "--others", "--exclude-standard", "-z"))
-    other = sorted({p for p in paths.split("\0") if p and p != str(relative)})
+    listing_paths = [str(relative), str(FULL_PATH)]
+    other = sorted({p for p in paths.split("\0") if p and p not in listing_paths})
     if other:
         print("Other changed files for reviewer: " + ", ".join(other))
     if any(p.startswith("aso/") for p in other):
         raise ValueError("Additional listing file changes outside the selected locale")
-    if (git(repo, "diff", "--cached", "--name-only", "HEAD", "--", str(relative))
-            and git(repo, "diff", "--name-only", "--", str(relative))):
-        raise ValueError("Staged and working listing copies differ. Review and reconcile them before sign-off.")
+    for path in listing_paths:
+        if (git(repo, "diff", "--cached", "--name-only", "HEAD", "--", path)
+                and git(repo, "diff", "--name-only", "--", path)):
+            raise ValueError("Staged and working listing copies differ. Review and reconcile them before sign-off.")
     unexpected = set(changed).difference(fields)
     if unexpected:
         raise ValueError("Out-of-scope listing fields: " + ", ".join(sorted(unexpected)))
@@ -124,7 +157,9 @@ def verify(copy, country, fields, fetch):
         actual = observed.get(field)
         observed_text = repr(actual) if actual is not None else "unavailable"
         print(f"{field}\n  expected: {copy[field]!r}\n  observed: {observed_text}")
-        if actual is None or actual != copy[field]:
+        matches = (normalize_full_text(actual) == normalize_full_text(copy[field])
+                   if field == "full_description" and isinstance(actual, str) else actual == copy[field])
+        if actual is None or not matches:
             complete = False
     if not complete:
         print("FAIL public listing differs or a requested field could not be verified", file=sys.stderr)
@@ -133,16 +168,36 @@ def verify(copy, country, fields, fetch):
     return 0
 
 
-def main(argv=None, fetch=fetch_listing):
+def check_sources(repo, probe):
+    sources = read_sources((repo / SOURCES_PATH).read_text(encoding="utf-8"))
+    print(f"Official source links at {datetime.now(timezone.utc).isoformat(timespec='seconds')}")
+    failures = []
+    for source in sources["sources"]:
+        try:
+            final = probe(source["url"])
+            print(f"PASS {source['label']}: {source['url']} -> {final}")
+        except (OSError, ValueError, HTTPException) as exc:
+            failures.append(source["url"])
+            print(f"FAIL {source['label']}: {source['url']}: {exc}", file=sys.stderr)
+    if failures:
+        raise ValueError(f"{len(failures)} official source link(s) could not be verified")
+    print("PASS official source links reachable (availability only; review source relevance separately)")
+    return 0
+
+
+def main(argv=None, fetch=fetch_listing, probe=probe_source):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     draft = commands.add_parser("check", help="validate local copy and show changes against a Git ref")
     live = commands.add_parser("verify-live", help="compare expected fields with Google Play (read only)")
+    sources = commands.add_parser("check-sources", help="probe official source links before Play submission")
+    sources.add_argument("app", choices=SOURCE_APPS)
+    sources.add_argument("--app-dir", type=Path, help="path to the app checkout or worktree")
     for sub in (draft, live):
         sub.add_argument("app", choices=APPS)
         sub.add_argument("--locale", default="sr", choices=["sr"])
         sub.add_argument("--app-dir", type=Path, help="path to the app checkout or worktree")
-        sub.add_argument("--fields", choices=LIMITS, nargs="+", default=list(LIMITS),
+        sub.add_argument("--fields", choices=FIELDS, nargs="+", default=list(LIMITS),
                          help="allowed changed fields for check, required live fields for verify-live")
     draft.add_argument("--base",
                        help="app-repo Git ref before the change (default: merge-base of HEAD and origin/main)")
@@ -150,8 +205,16 @@ def main(argv=None, fetch=fetch_listing):
     args = parser.parse_args(argv)
     try:
         repo = app_directory(args.app, args.app_dir)
+        if args.command == "check-sources":
+            return check_sources(repo, probe)
         relative = Path("aso") / f"{args.locale}.json"
         expected = read_copy((repo / relative).read_text(encoding="utf-8"), APPS[args.app][1], args.locale)
+        if ((args.command == "check" and (repo / FULL_PATH).exists()) or
+                "full_description" in args.fields):
+            manifest = read_sources((repo / SOURCES_PATH).read_text(encoding="utf-8"))
+            # newline='' preserves CRLF so invalid source text fails instead of silently changing.
+            with (repo / FULL_PATH).open(encoding="utf-8", newline="") as full_file:
+                expected["full_description"] = read_full(full_file.read(), manifest)
         if args.command == "check":
             return check(repo, relative, expected, args.base, args.fields)
         return verify(expected, args.country, args.fields, fetch)

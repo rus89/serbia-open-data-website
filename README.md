@@ -21,6 +21,8 @@ Use these conventions when a change affects more than one Serbia Open Data app.
 
 Each app tracks its expected Serbian listing in `aso/sr.json`. Use the same Python 3 checker from this repository for `udahni`, `saobracajke`, and `geoagro`. It locates the apps in Milan’s existing workspace or as sibling checkouts. For another layout, set `ASO_APPS_ROOT` to the directory containing the three apps. For a particular worktree pass `--app-dir /path/to/worktree`.
 
+Full descriptions live separately in `aso/sr-full-description.txt`; keep `aso/sr.json` unchanged when editing only the full description. The default fields remain `title short_description`. Opt into full-description review or public readback with `--fields full_description`, or name all three fields explicitly. Full-description drafts require the shared `assets/government_sources.json` manifest described below.
+
 1. For a title draft, edit the title in the app’s JSON, then review the diff against the app commit from before the change. The checker looks at committed, staged, and unstaged listing edits. It validates the package, locale, title (30 units), and short description (80 units) using a conservative UTF-16 count. Extra listing fields or changed locales fail. It also names other changed files for review.
 
    ```sh
@@ -40,6 +42,38 @@ Each app tracks its expected Serbian listing in `aso/sr.json`. Use the same Pyth
 4. For an ASO outcome, record the publication date, the pre-change window and the comparable follow-up window. Compare Serbian listing visitors from Play Explore and first-time user acquisitions in Play Console. Record the counts and any campaigns or seasonal changes alongside the result.
 
 Run the offline regression checks with `python3 -m unittest discover -s scripts -p 'test_aso*.py'`.
+
+#### Full descriptions and official source links
+
+Record the app's current commit **before** editing its full description, then run:
+
+```sh
+./scripts/aso check geoagro --app-dir /path/to/app-worktree --base BASELINE_COMMIT --fields full_description
+./scripts/aso check-sources geoagro --app-dir /path/to/app-worktree
+```
+
+The first command is offline. It validates UTF-8 plain text, LF line breaks, the conservative 4,000 UTF-16-unit limit, the exact disclaimer on its own line, and every source URL from the manifest. One final newline is allowed. Its diff includes the full-description file, checks committed/staged/working edits, and permits a baseline from before the file existed. A changed full description fails a title-only or short-description-only scope check. Changes in another `aso/` file still fail. Review other changed files named in the output.
+
+Use this manifest shape; labels should identify the actual institution or dataset and the URL should open its official information page:
+
+```json
+{
+  "disclaimer": "Ova aplikacija ne predstavlja nijedan državni organ.",
+  "sources": [
+    {"label": "Portal otvorenih podataka Republike Srbije", "url": "https://data.gov.rs/"}
+  ]
+}
+```
+
+Run `check-sources` before a Play submission. This live check requires each URL and redirect to stay on HTTPS `.gov.rs` hosts, HTTP 200, an HTML information page, and nonempty text without common error/access-challenge markers. It reports each original and final URL and fails if any source is unavailable. It checks availability; a reviewer still checks the institution, dataset relevance and accuracy of the copy. For Open Data Explorer, use `./scripts/aso check-sources explorer --app-dir /path/to/serbia_open_data_explorer`; it needs no Play package or `aso/sr.json`. Source probes are separate from app builds and need network access.
+
+After an explicitly authorized publication, require the full field in the readback:
+
+```sh
+./scripts/aso verify-live geoagro --app-dir /path/to/reviewed-worktree --locale sr --country RS --fields full_description
+```
+
+The verifier checks package, locale and country, then corroborates the visible full description against Play's exact application-data record and its title/short description. It decodes HTML entities and line breaks, normalizes line indentation and repeated horizontal whitespace, and retains wording, URLs and paragraph breaks. Missing, conflicting, duplicated or unsupported data fails the requested full-field verification. It never infers success from a substring elsewhere on the page. A changed Play schema can make the full field unavailable while older title/short readbacks continue to work. Pending review, a mismatch or unavailable evidence leaves publication unverified. These commands never publish or edit Play Console.
 
 ### Shared app design
 

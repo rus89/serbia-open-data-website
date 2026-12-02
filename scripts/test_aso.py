@@ -11,7 +11,8 @@ import unittest
 from unittest.mock import Mock
 
 
-main = runpy.run_path(str(Path(__file__).with_name("aso")))["main"]
+commands = runpy.run_path(str(Path(__file__).with_name("aso")))
+main = commands["main"]
 BASELINE = dict(package="com.serbiaOpenData.udahni", locale="sr", title="Udahni",
                 short_description="Praćenje polena u Srbiji")
 
@@ -42,6 +43,84 @@ class ListingCommands(unittest.TestCase):
         with redirect_stdout(out), redirect_stderr(out):
             code = main([command, "udahni", "--app-dir", str(self.repo), *args], fetch=fetch)
         return code, out.getvalue()
+
+    def write_full(self, value=None):
+        manifest = self.repo / "assets/government_sources.json"
+        manifest.parent.mkdir(exist_ok=True)
+        manifest.write_text(json.dumps({
+            "disclaimer": "Ova aplikacija ne predstavlja nijedan državni organ.",
+            "sources": [{"label": "Portal", "url": "https://data.gov.rs/sr/datasets/"}],
+        }), encoding="utf-8")
+        full = self.repo / "aso/sr-full-description.txt"
+        full.write_text(value or ("Podaci za Srbiju.\n\n"
+                                "Ova aplikacija ne predstavlja nijedan državni organ.\n"
+                                "Izvor: https://data.gov.rs/sr/datasets/\n"), encoding="utf-8")
+        return full
+
+    def test_new_full_description_against_baseline_without_file(self):
+        self.write_full()
+        code, log = self.run_aso("check", "--fields", "full_description", "--base", "HEAD")
+        self.assertEqual(code, 0, log)
+        self.assertIn("full_description\n  - \n", log)
+        self.assertIn("Out-of-scope listing fields: full_description", self.run_aso("check")[1])
+        self.assertIn("Out-of-scope listing fields: title",
+                      self._change_title_and_check_full())
+
+    def _change_title_and_check_full(self):
+        self.write_copy(title="Changed")
+        return self.run_aso("check", "--fields", "full_description")[1]
+
+    def test_full_description_deletion_and_staged_difference_fail(self):
+        full = self.write_full()
+        self.git("add", ".")
+        self.git("commit", "-qm", "Full listing")
+        base = self.git("rev-parse", "HEAD").stdout.decode().strip()
+        full.unlink()
+        self.assertIn("Out-of-scope listing fields: full_description", self.run_aso("check", "--base", base)[1])
+        self.write_full()
+        full.write_text(full.read_text() + "Dodatak.\n")
+        self.git("add", str(full))
+        self.write_full()
+        self.assertIn("Staged and working listing copies differ", self.run_aso("check", "--fields", "full_description")[1])
+
+    def test_invalid_full_description_and_missing_source_fail(self):
+        valid = self.write_full().read_text()
+        for text in [" ", "x" * 4001, valid.replace("https://data.gov.rs/sr/datasets/", "https://other.gov.rs/"),
+                     valid.replace("Ova aplikacija", "Aplikacija"), valid + "<b>HTML</b>",
+                     valid.replace("\n", "\r\n"), valid + "\x00"]:
+            with self.subTest(text=text[:60]):
+                full = self.write_full()
+                full.write_bytes(text.encode())
+                self.assertEqual(self.run_aso("check", "--fields", "full_description")[0], 1)
+
+    def test_full_limit_counts_utf16_units(self):
+        self.assertEqual(commands["read_full"]("😀" * 2000), "😀" * 2000)
+        with self.assertRaisesRegex(ValueError, "4002 exceeds 4000"):
+            commands["read_full"]("😀" * 2001)
+
+    def test_full_live_comparison_requires_evidence_and_preserves_default(self):
+        full = self.write_full()
+        expected = full.read_text().strip()
+        fetched = Mock(return_value=("https://play.google.com/", {**BASELINE, "full_description": expected}))
+        self.assertEqual(self.run_aso("verify-live", "--fields", "full_description", fetch=fetched)[0], 0)
+        fetched.return_value = ("https://play.google.com/", BASELINE)
+        self.assertEqual(self.run_aso("verify-live", "--fields", "full_description", fetch=fetched)[0], 1)
+        self.assertEqual(self.run_aso("verify-live", fetch=fetched)[0], 0)
+        fetched.return_value = ("https://play.google.com/", {**BASELINE, "full_description": expected.replace("Podaci", "Drugi")})
+        self.assertEqual(self.run_aso("verify-live", "--fields", "full_description", fetch=fetched)[0], 1)
+
+    def test_explorer_source_probe_needs_no_play_metadata(self):
+        self.write_full()
+        self.record.unlink()
+        out = StringIO()
+        probe = Mock(return_value="https://data.gov.rs/sr/datasets/")
+        with redirect_stdout(out), redirect_stderr(out):
+            code = main(["check-sources", "explorer", "--app-dir", str(self.repo)], probe=probe)
+        self.assertEqual(code, 0, out.getvalue())
+        probe.assert_called_once_with("https://data.gov.rs/sr/datasets/")
+        probe.side_effect = OSError("offline")
+        with redirect_stdout(out), redirect_stderr(out):
+            self.assertEqual(main(["check-sources", "explorer", "--app-dir", str(self.repo)], probe=probe), 1)
 
     def test_draft_passes_while_stale_public_title_fails(self):
         new = "Udahni – polen u Srbiji"
