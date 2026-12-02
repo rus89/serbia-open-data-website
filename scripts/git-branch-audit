@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Report merged and inactive working branches in the current repository."""
+
+import argparse
+import subprocess
+import sys
+import time
+
+
+def git(*args, optional=False):
+    result = subprocess.run(
+        ["git", *args], text=True, encoding="utf-8", errors="replace",
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
+    )
+    if result.returncode:
+        if optional and result.returncode == 1:
+            return ""
+        raise RuntimeError(result.stderr.strip() or f"git {args[0]} failed")
+    return result.stdout.strip()
+
+
+def default_base():
+    for ref in ("refs/remotes/origin/HEAD", "refs/remotes/origin/main",
+                "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master"):
+        if git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", optional=True):
+            return ref
+    raise RuntimeError("could not find the default branch. Pass --base REF")
+
+
+def audit(base, days):
+    if git("rev-parse", "--is-shallow-repository") == "true":
+        raise RuntimeError("shallow history. Fetch full history before auditing")
+    base = git("rev-parse", "--verify", "--symbolic-full-name", "--end-of-options", base) or base
+    commit = git("rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}")
+    merged = set(git("for-each-ref", f"--merged={commit}", "--format=%(refname)",
+                     "refs/heads", "refs/remotes").splitlines())
+    refs = git("for-each-ref", "--format=%(refname)%09%(symref)%09%(committerdate:unix)",
+               "refs/heads", "refs/remotes")
+    default_name = base.split("/", 3)[-1] if base.startswith("refs/remotes/") else base.removeprefix("refs/heads/")
+    cutoff = time.time() - days * 86400
+    findings = []
+    for line in refs.splitlines():
+        ref, symbolic, timestamp = line.split("\t")
+        name = ref.removeprefix("refs/heads/") if ref.startswith("refs/heads/") else ref.split("/", 3)[-1]
+        if symbolic or ref == base or name == default_name:
+            continue
+        if ref in merged:
+            findings.append(f"merged   {ref}")
+        elif int(timestamp) <= cutoff:
+            findings.append(f"inactive {ref}")
+    print(f"Branch audit against {base} ({commit[:12]}, inactivity: {days} days)")
+    print("\n".join(findings) if findings else "No merged or inactive working branches found.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base", help="comparison branch or commit (default: origin's default branch)")
+    parser.add_argument("--days", type=int, default=30, help="inactivity threshold (default: 30)")
+    args = parser.parse_args()
+    if args.days < 1:
+        parser.error("--days must be at least 1")
+    try:
+        audit(args.base or default_base(), args.days)
+    except (RuntimeError, OSError) as error:
+        print(f"Branch audit: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

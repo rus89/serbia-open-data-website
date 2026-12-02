@@ -125,3 +125,15 @@ The [Privacy Policy](docs/privacy.html) describes GitHub Pages access logging. C
 ## Licenses
 
 The [license and attribution notice](docs/LICENSE.txt) covers the MIT-licensed site code and text, along with the CC BY 4.0 app icons and previews. The site also keeps a local copy of [Simple.css v2.3.7](https://github.com/kevquirk/simple.css/releases/tag/v2.3.7) under its [MIT license](docs/assets/simple-css-license.txt).
+
+## Audit Git branches
+
+Run `/path/to/serbia-open-data-website/scripts/git-branch-audit` from the
+checkout you want to inspect. It reports local branches and cached
+remote-tracking branches whose tips are reachable from the default branch, or
+whose unmerged tips have had no new commit in 30 days. Use `--base REF` to
+choose a different comparison branch and `--days N` to change the age threshold.
+
+Fetch with pruning first when you need a current view of remote branches.
+The audit uses local Git history, leaves branches untouched, and exits
+successfully when it finds branches to review.
